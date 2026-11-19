@@ -29,7 +29,8 @@ zaro_chunk_apply(
 
 \item{shaped}{logical. If TRUE, reshape each chunk's values.}
 
-\item{parallel}{logical. Use future.apply for parallel execution.}
+\item{parallel}{logical. Decode chunks in parallel on mirai daemons, as for
+\code{\link[=zaro_chunks]{zaro_chunks()}}. Default \code{FALSE}.}
 
 \item{verbose}{logical. Emit diagnostic messages. Default
 \code{getOption("zaro.verbose", TRUE)}.}

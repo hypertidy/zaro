@@ -64,9 +64,8 @@
 #'   consolidated entries, as for [zaro_read()].
 #' @param cf logical. Apply CF decoding (masking and unpacking, see below).
 #'   Default `FALSE`.
-#' @param parallel logical. If `TRUE`, each batch of 4 or more chunks is
-#'   fetched and decoded with `future.apply::future_lapply()`, as for
-#'   [zaro_read()] (the same caveats about store serialization apply).
+#' @param parallel Ignored, kept for backward compatibility; chunk batches are
+#'   always fetched and decoded sequentially, as for [zaro_read()].
 #' @param verbose logical. Emit diagnostic messages when reading metadata.
 #'   Default `getOption("zaro.verbose", TRUE)`.
 #' @returns A lazy array, see `altarr::altarr()`.
@@ -157,7 +156,7 @@ zaro_array_spec <- function(meta) {
 #' @noRd
 zaro_fetch_factory <- function(store, path, meta, spec, parallel = FALSE,
                                transform = NULL) {
-  force(store); force(path); force(meta); force(spec); force(parallel)
+  force(store); force(path); force(meta); force(spec)
   force(transform)
   d <- spec$dim
   cs <- spec$chunk
@@ -187,12 +186,7 @@ zaro_fetch_factory <- function(store, path, meta, spec, parallel = FALSE,
     raws <- zaro_fetch(store, plan, verbose = FALSE)
     rows <- seq_len(nrow(chunks))
     dec <- function(r) decode_one_chunk(chunks[r, ], raws[[r]], plan[r, ])
-    if (isTRUE(parallel) && length(rows) >= 4L &&
-        requireNamespace("future.apply", quietly = TRUE)) {
-      future.apply::future_lapply(rows, dec)
-    } else {
-      lapply(rows, dec)
-    }
+    lapply(rows, dec)
   }
 }
 
@@ -204,9 +198,10 @@ zaro_fetch_factory <- function(store, path, meta, spec, parallel = FALSE,
 #' @noRd
 cf_transform <- function(meta, type) {
   a <- meta@attributes
+  # untyped (NULL dtype): attributes such as scale_factor are not dtype-valued
   num <- function(x) {
     x <- suppressWarnings(as.numeric(unlist(lapply(x, coerce_fill_value,
-                                                   meta@data_type))))
+                                                   NULL))))
     x[!is.na(x)]
   }
   mask <- unique(c(num(list(meta@fill_value)), num(a[["_FillValue"]]),

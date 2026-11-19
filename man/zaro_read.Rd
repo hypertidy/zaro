@@ -33,13 +33,10 @@ metadata is read from the store. Can also be the root group metadata
 from \code{zaro_meta(store)} - the array will be looked up by path
 in the consolidated entries.}
 
-\item{parallel}{logical. If \code{TRUE}, decode chunks in parallel using
-\code{future.apply::future_lapply()}. Fetching is always one pooled
-\code{\link[=zaro_fetch]{zaro_fetch()}} (concurrent for HTTP), so this helps only when decoding
-is the cost. Requires the \code{future.apply} package and a
-\code{future::plan()}, e.g.
-\code{future::plan(future.mirai::mirai_multisession)}. Skipped for reads
-of fewer than 4 chunks. Default \code{FALSE}.}
+\item{parallel}{Ignored, kept for backward compatibility. Fetching is one
+pooled \code{\link[=zaro_fetch]{zaro_fetch()}} (concurrent for HTTP) and decoding is fast next to
+moving chunk bytes and decoded arrays between processes, so reads are
+always sequential here. Use \code{\link[=zaro_chunks]{zaro_chunks()}} for parallel decoding.}
 
 \item{verbose}{logical. Emit diagnostic messages. Default
 \code{getOption("zaro.verbose", TRUE)}.}

@@ -116,9 +116,9 @@ zaro_chunk <- function(store, path, chunk_idx, meta = NULL,
 #' Read multiple chunks by index range
 #'
 #' Fetches and decodes a set of chunks identified by ranges along each
-#' dimension of the chunk grid, one at a time or in parallel. For
-#' batched, pooled reads use [zaro_plan()] and [zaro_fetch()], or
-#' [zaro_read()].
+#' dimension of the chunk grid. The chunks are planned and fetched in one
+#' pooled [zaro_fetch()] (as in [zaro_read()]); decoding can run in parallel
+#' on mirai daemons.
 #'
 #' @param store a store object from [zaro()]
 #' @param path character. Path to the array.
@@ -128,7 +128,12 @@ zaro_chunk <- function(store, path, chunk_idx, meta = NULL,
 #'   dim 1, all chunks along dim 2, chunks 2-4 along dim 3.
 #' @param meta optional pre-fetched ZaroMeta (or root group meta).
 #' @param shaped logical. If TRUE, reshape each chunk's values.
-#' @param parallel logical. Use future.apply for parallel fetch+decode.
+#' @param parallel logical. Decode chunks in parallel with
+#'   `mirai::mirai_map()`. Needs the mirai package and daemons set up first,
+#'   e.g. `mirai::daemons(4)`; the daemons must be able to load zaro. Only
+#'   the fetched bytes and metadata are sent to them, never the store.
+#'   With fewer than 4 chunks, no daemons, or no mirai, decoding is
+#'   sequential. Default `FALSE`.
 #' @param verbose logical. Emit diagnostic messages. Default
 #'   `getOption("zaro.verbose", TRUE)`.
 #' @returns A list of chunk results (as from \code{zaro_chunk()}). NULL
@@ -162,35 +167,39 @@ zaro_chunks <- function(store, path, ranges = NULL, meta = NULL,
   vmsg("reading ", n_total, " chunk(s) for path '", path, "'",
        verbose = verbose)
 
-  use_parallel <- isTRUE(parallel) && n_total >= 4L &&
-    requireNamespace("future.apply", quietly = TRUE)
+  plan <- zaro_plan(store, path, meta = meta,
+                    chunks = do.call(rbind, chunk_indices), verbose = FALSE)
+  raws <- zaro_fetch(store, plan, verbose = verbose)
+  items <- lapply(seq_along(raws), function(i) {
+    list(cidx = chunk_indices[[i]], raw = raws[[i]], ref = plan[i, ])
+  })
 
-  fetch_one <- function(cidx) {
-    raw <- fetch_chunk(store, path, cidx, meta)
-    if (is.null(raw)) return(NULL)
+  zaro_lapply(items, decode_chunk_task, meta = meta, shaped = shaped,
+              parallel = parallel, verbose = verbose)
+}
 
-    values <- decode_chunk(raw, meta)
-    chunk_start <- cidx * meta@chunk_shape
-    actual_shape <- pmin(meta@chunk_shape, meta@shape - chunk_start)
 
-    if (shaped) {
-      values <- shape_chunk(values, meta@chunk_shape, actual_shape, meta)
-    }
+#' Decode one fetched chunk (a top-level function so it can run on a mirai
+#' daemon without carrying its defining environment)
+#' @param item list(cidx, raw, ref)
+#' @noRd
+decode_chunk_task <- function(item, meta, shaped) {
+  if (is.null(item$raw)) return(NULL)
+  cidx <- item$cidx
+  values <- decode_planned(item$raw, meta, item$ref)
+  chunk_start <- cidx * meta@chunk_shape
+  actual_shape <- pmin(meta@chunk_shape, meta@shape - chunk_start)
 
-    list(
-      cidx = cidx,
-      values = values,
-      start = chunk_start,
-      shape = actual_shape
-    )
+  if (shaped) {
+    values <- shape_chunk(values, meta@chunk_shape, actual_shape, meta)
   }
 
-  if (use_parallel) {
-    vmsg("fetching chunks in parallel via future.apply", verbose = verbose)
-    future.apply::future_lapply(chunk_indices, fetch_one)
-  } else {
-    lapply(chunk_indices, fetch_one)
-  }
+  list(
+    cidx = cidx,
+    values = values,
+    start = chunk_start,
+    shape = actual_shape
+  )
 }
 
 
@@ -207,7 +216,8 @@ zaro_chunks <- function(store, path, ranges = NULL, meta = NULL,
 #' @param ranges optional range specification (as in \code{zaro_chunks()}).
 #' @param meta optional pre-fetched ZaroMeta (or root group meta).
 #' @param shaped logical. If TRUE, reshape each chunk's values.
-#' @param parallel logical. Use future.apply for parallel execution.
+#' @param parallel logical. Decode chunks in parallel on mirai daemons, as for
+#'   [zaro_chunks()]. Default `FALSE`.
 #' @param verbose logical. Emit diagnostic messages. Default
 #'   `getOption("zaro.verbose", TRUE)`.
 #' @returns A list of results from \code{fun}, one per non-NULL chunk.

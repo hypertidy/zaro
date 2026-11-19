@@ -41,9 +41,7 @@ Suggests:
     blosc,
     DBI,
     RSQLite,
-    future,
-    future.apply,
-    future.mirai,
+    mirai,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Additional_repositories: https://hypertidy.r-universe.dev

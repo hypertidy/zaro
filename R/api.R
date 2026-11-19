@@ -447,13 +447,10 @@ zaro_meta <- function(store, path = "", consolidated = TRUE, verbose = zaro_verb
 #'   metadata is read from the store. Can also be the root group metadata
 #'   from \code{zaro_meta(store)} - the array will be looked up by path
 #'   in the consolidated entries.
-#' @param parallel logical. If \code{TRUE}, decode chunks in parallel using
-#'   \code{future.apply::future_lapply()}. Fetching is always one pooled
-#'   [zaro_fetch()] (concurrent for HTTP), so this helps only when decoding
-#'   is the cost. Requires the \code{future.apply} package and a
-#'   \code{future::plan()}, e.g.
-#'   \code{future::plan(future.mirai::mirai_multisession)}. Skipped for reads
-#'   of fewer than 4 chunks. Default \code{FALSE}.
+#' @param parallel Ignored, kept for backward compatibility. Fetching is one
+#'   pooled [zaro_fetch()] (concurrent for HTTP) and decoding is fast next to
+#'   moving chunk bytes and decoded arrays between processes, so reads are
+#'   always sequential here. Use [zaro_chunks()] for parallel decoding.
 #' @param verbose logical. Emit diagnostic messages. Default
 #'   `getOption("zaro.verbose", TRUE)`.
 #' @param assemble logical. If `TRUE` (the default) return the assembled
@@ -510,15 +507,7 @@ zaro_read <- function(store, path = "", start = NULL, count = NULL, meta = NULL,
   # fetch and decode each chunk, then copy the relevant portion into the result
   chunk_indices <- chunk_index_iter(chunk_ranges)
 
-  # skip parallel for small reads
-  use_parallel <- isTRUE(parallel) && n_total >= 4L &&
-    requireNamespace("future.apply", quietly = TRUE)
-
-  if (use_parallel) {
-    vmsg("fetching chunks in parallel via future.apply", verbose = verbose)
-  }
-
-  # -- phase 1: plan + fetch (HTTP batched), then decode (parallelizable) --
+  # -- phase 1: plan + fetch (HTTP batched), then decode --
   plan <- zaro_plan(store, path, meta = meta,
                     chunks = do.call(rbind, chunk_indices), verbose = FALSE)
   raws <- zaro_fetch(store, plan, verbose = verbose)
@@ -527,11 +516,7 @@ zaro_read <- function(store, path = "", start = NULL, count = NULL, meta = NULL,
     list(cidx = chunk_indices[[i]], values = decode_planned(raws[[i]], meta, plan[i, ]))
   }
 
-  if (use_parallel) {
-    decoded <- future.apply::future_lapply(seq_along(raws), decode_one_chunk)
-  } else {
-    decoded <- lapply(seq_along(raws), decode_one_chunk)
-  }
+  decoded <- lapply(seq_along(raws), decode_one_chunk)
 
   if (!assemble) {
     return(decoded)
@@ -655,19 +640,23 @@ assemble_chunks <- function(decoded, meta, start, count) {
       dim(values) <- reshape_shape
     }
 
-    # build index lists for source and destination
-    src_idx <- lapply(seq_len(ndim), function(d) {
-      seq.int(in_chunk_start[d] + 1L, in_chunk_start[d] + in_chunk_count[d])
-    })
+    # only slice the chunk when it is not wholly inside the requested slab
+    if (!all(in_chunk_start == 0L & in_chunk_count == reshape_shape)) {
+      src_idx <- lapply(seq_len(ndim), function(d) {
+        seq.int(in_chunk_start[d] + 1L, length.out = in_chunk_count[d])
+      })
+      values <- eval(as.call(c(list(as.name("["), quote(values)), src_idx,
+                               list(drop = FALSE))))
+    }
+
+    # Assign with the `out[...] <- values` form, evaluated in this frame, so
+    # `out` is modified in place. do.call(`[<-`, list(out, ...)) holds a second
+    # reference and copies the whole output array for every chunk.
     dst_idx <- lapply(seq_len(ndim), function(d) {
-      seq.int(in_out_start[d], in_out_start[d] + in_chunk_count[d] - 1L)
+      seq.int(in_out_start[d], length.out = in_chunk_count[d])
     })
-
-    # extract slice from chunk
-    chunk_slice <- do.call(`[`, c(list(values), src_idx, list(drop = FALSE)))
-
-    # insert into output - use abind-style positional assignment
-    out <- do.call(`[<-`, c(list(out), dst_idx, list(value = chunk_slice)))
+    eval(call("<-", as.call(c(list(as.name("["), quote(out)), dst_idx)),
+              quote(values)))
   }
 
   out

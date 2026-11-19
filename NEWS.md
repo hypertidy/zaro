@@ -1,5 +1,22 @@
 # zaro (development version)
 
+* Fix `zaro_read()` returning a list-array when `fill_value` is null (every
+  coordinate array of the BRAN2023 VirtualiZarr store). Consolidated V2
+  metadata turned `null` into `{}`, and V3 metadata never coerced the fill.
+  The fill value is now typed to the array's dtype (`NA` for bool,
+  `NA_integer_` for integer types, `NA_real_` otherwise).
+
+* `zaro_chunks()` and `zaro_chunk_apply()` now plan and fetch chunks through
+  the pooled `zaro_fetch()` as `zaro_read()` does, and `parallel = TRUE`
+  decodes on mirai daemons (`mirai::daemons()`) instead of future. Only fetched bytes and metadata go to the daemons.
+  future, future.apply and future.mirai are no longer used.
+
+* `zaro_read()` and `zaro_array()` ignore `parallel`: decoding is cheap next to
+  moving chunks between processes, and it was measured slower.
+
+* `zaro_read()` assembles chunks in place, roughly 25 times faster on
+  multi-chunk reads (it used to copy the whole output once per chunk).
+
 * Fixes from win-builder and R-universe's macOS and Windows checks (#39):
   * Icechunk virtual chunks in local files read with `direct = TRUE` on
     Windows. tabularberg writes their locations as `file:///C:/...`, which

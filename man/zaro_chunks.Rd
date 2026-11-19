@@ -28,7 +28,12 @@ dim 1, all chunks along dim 2, chunks 2-4 along dim 3.}
 
 \item{shaped}{logical. If TRUE, reshape each chunk's values.}
 
-\item{parallel}{logical. Use future.apply for parallel fetch+decode.}
+\item{parallel}{logical. Decode chunks in parallel with
+\code{mirai::mirai_map()}. Needs the mirai package and daemons set up first,
+e.g. \code{mirai::daemons(4)}; the daemons must be able to load zaro. Only
+the fetched bytes and metadata are sent to them, never the store.
+With fewer than 4 chunks, no daemons, or no mirai, decoding is
+sequential. Default \code{FALSE}.}
 
 \item{verbose}{logical. Emit diagnostic messages. Default
 \code{getOption("zaro.verbose", TRUE)}.}
@@ -39,9 +44,9 @@ entries indicate missing chunks.
 }
 \description{
 Fetches and decodes a set of chunks identified by ranges along each
-dimension of the chunk grid, one at a time or in parallel. For
-batched, pooled reads use \code{\link[=zaro_plan]{zaro_plan()}} and \code{\link[=zaro_fetch]{zaro_fetch()}}, or
-\code{\link[=zaro_read]{zaro_read()}}.
+dimension of the chunk grid. The chunks are planned and fetched in one
+pooled \code{\link[=zaro_fetch]{zaro_fetch()}} (as in \code{\link[=zaro_read]{zaro_read()}}); decoding can run in parallel
+on mirai daemons.
 }
 \examples{
 f <- system.file("extdata", "example.zarr", package = "zaro")

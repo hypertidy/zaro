@@ -99,3 +99,35 @@ is_known_public <- function(bucket) {
 to_json_exact <- function(x) {
   jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", digits = I(17))
 }
+
+
+#' lapply() that can run on mirai daemons
+#'
+#' `FUN` must be self-contained (a package-level function taking everything
+#' it needs from `X` and `...`), as its environment is not sent. Runs
+#' sequentially unless `parallel`, there are at least 4 items, mirai is
+#' installed and `mirai::daemons()` are set.
+#' @noRd
+zaro_lapply <- function(X, FUN, ..., parallel = FALSE,
+                        verbose = zaro_verbose()) {
+  if (!isTRUE(parallel) || length(X) < 4L) return(lapply(X, FUN, ...))
+  if (!requireNamespace("mirai", quietly = TRUE)) {
+    vmsg("parallel = TRUE needs the mirai package; running sequentially",
+         verbose = verbose)
+    return(lapply(X, FUN, ...))
+  }
+  if (!mirai::daemons_set()) {
+    vmsg("no mirai daemons set (see mirai::daemons()); running sequentially",
+         verbose = verbose)
+    return(lapply(X, FUN, ...))
+  }
+  vmsg("decoding ", length(X), " chunk(s) in parallel via mirai",
+       verbose = verbose)
+  res <- mirai::mirai_map(X, FUN, .args = list(...))[]
+  bad <- which(vapply(res, mirai::is_error_value, logical(1)))
+  if (length(bad)) {
+    stop("parallel task ", bad[1L], " failed: ",
+         paste(as.character(res[[bad[1L]]]), collapse = " "), call. = FALSE)
+  }
+  res
+}

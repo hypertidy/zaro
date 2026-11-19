@@ -22,9 +22,8 @@ metadata is then used, no request made).}
 \item{meta}{optional pre-fetched ZaroMeta, or the root group meta with
 consolidated entries, as for \code{\link[=zaro_read]{zaro_read()}}.}
 
-\item{parallel}{logical. If \code{TRUE}, each batch of 4 or more chunks is
-fetched and decoded with \code{future.apply::future_lapply()}, as for
-\code{\link[=zaro_read]{zaro_read()}} (the same caveats about store serialization apply).}
+\item{parallel}{Ignored, kept for backward compatibility; chunk batches are
+always fetched and decoded sequentially, as for \code{\link[=zaro_read]{zaro_read()}}.}
 
 \item{verbose}{logical. Emit diagnostic messages when reading metadata.
 Default \code{getOption("zaro.verbose", TRUE)}.}

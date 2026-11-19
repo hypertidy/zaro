@@ -293,8 +293,10 @@ dtype_size <- function(dtype) {
 #' A Zarr fill_value may be absent (JSON `null`). After a JSON round-trip
 #' (e.g. the toJSON/fromJSON pass in `parse_zmetadata()`) a `null` can also
 #' degrade to an empty object `{}`, which parses back as an empty `list()`.
-#' Treat all of these "no fill value" forms as missing (`NA_real_`) so the
-#' output array is a numeric array rather than a list-array.
+#' Treat all of these "no fill value" forms as a missing value typed to the
+#' array's dtype (`NA` logical, `NA_integer_`, `NA_real_` or `NA_character_`),
+#' and cast present values likewise, so the output array has the dtype's R
+#' type rather than being a list-array.
 #' @noRd
 coerce_fill_value <- function(fv, data_type) {
   if (is_string_dtype(normalise_string_dtype(data_type %||% ""))) {
@@ -302,18 +304,44 @@ coerce_fill_value <- function(fv, data_type) {
     if (is.character(fv) && length(fv) == 1L && !is.na(fv)) return(fv)
     return(NA_character_)
   }
-  # null, empty, or a (degraded) list/object -> missing
-  if (is.null(fv) || length(fv) == 0L || is.list(fv)) return(NA_real_)
-  if (is.numeric(fv)) return(fv)
-  if (is.character(fv)) {
-    if (tolower(fv) == "nan") return(NaN)
-    if (tolower(fv) == "infinity" || fv == "Inf") return(Inf)
-    if (tolower(fv) == "-infinity" || fv == "-Inf") return(-Inf)
-    # numeric string from JSON
-    if (grepl("^-?[0-9]", fv)) return(as.numeric(fv))
+  # R storage type implied by the dtype (NULL if unknown)
+  what <- tryCatch(dtype_info(data_type %||% "")$what, error = function(e) NULL)
+
+  # null, empty, or a (degraded) list/object -> typed missing
+  if (is.null(fv) || length(fv) == 0L || is.list(fv)) return(na_of(what))
+
+  num <- NULL
+  if (is.numeric(fv)) {
+    num <- fv
+  } else if (is.character(fv)) {
+    num <- switch(tolower(fv),
+      "nan" = NaN,
+      "infinity" = , "inf" = Inf,
+      "-infinity" = , "-inf" = -Inf,
+      if (grepl("^-?[0-9]", fv)) as.numeric(fv))
+  } else if (is.logical(fv)) {
+    if (is.na(fv)) return(na_of(what))
+    num <- as.numeric(fv)
   }
-  if (is.logical(fv) && is.na(fv)) return(NA_real_)
-  fv
+  if (is.null(num)) return(fv)
+
+  # cast to the array's storage type where the value is representable;
+  # otherwise (NaN/Inf in an integer array, out-of-range) the fill is missing
+  switch(what %||% "double",
+    logical = if (is.finite(num)) num != 0 else NA,
+    integer = if (is.finite(num) && abs(num) <= .Machine$integer.max) {
+      as.integer(num)
+    } else {
+      NA_integer_
+    },
+    num)
+}
+
+#' Typed NA for a dtype's R storage type (`what` from dtype_info())
+#' @noRd
+na_of <- function(what) {
+  switch(what %||% "double",
+         logical = NA, integer = NA_integer_, NA_real_)
 }
 
 # -- V2 metadata parsing -----------------------------------------------------
