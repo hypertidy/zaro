@@ -73,8 +73,10 @@ env_aws_keys <- function() {
 #'
 #' @param path character: `s3://bucket/key`, `gs://bucket/key`,
 #'   `/vsis3/bucket/key` or `/vsigs/bucket/key`.
-#' @param access a `cloud_access()` list (the store's); refs from a virtual
-#'   store have none, and use the environment and options alone.
+#' @param access a `cloud_access()` list (the store's: for a kerchunk
+#'   reference store, the access given to zaro() for its document); empty
+#'   for other virtual stores, whose refs use the environment and options
+#'   alone.
 #' @returns list(url, opts): `url` NA where the path is left to Arrow/GDAL;
 #'   `opts` a list of curl handle options (or NULL) per path.
 #' @noRd

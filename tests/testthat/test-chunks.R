@@ -28,7 +28,7 @@ test_that("zaro_chunks decodes on mirai daemons, identical to sequential", {
   seq <- zaro_chunks(st, "", verbose = FALSE)
 
   mirai::daemons(sync = TRUE)
-  withr::defer(mirai::daemons(0))
+  on.exit(mirai::daemons(0), add = TRUE)
   msgs <- testthat::capture_messages(par <- zaro_chunks(st, "", parallel = TRUE))
   expect_match(msgs, "in parallel via mirai", all = FALSE)
   expect_identical(par, seq)
@@ -49,7 +49,7 @@ test_that("parallel falls back to sequential without daemons or few chunks", {
   expect_identical(par, seq)
 
   mirai::daemons(sync = TRUE)
-  withr::defer(mirai::daemons(0))
+  on.exit(mirai::daemons(0), add = TRUE)
   expect_no_message(
     few <- zaro_chunks(st, "", ranges = list(0L, 0:1), parallel = TRUE,
                        verbose = FALSE))
@@ -74,7 +74,7 @@ expect_chunks_match_read <- function(st, path, n_null) {
   }
   skip_if_not_installed("mirai")
   mirai::daemons(sync = TRUE)
-  withr::defer(mirai::daemons(0))
+  on.exit(mirai::daemons(0), add = TRUE)
   expect_identical(zaro_chunks(st, path, parallel = TRUE, verbose = FALSE), chs)
 }
 

@@ -79,7 +79,7 @@ is_known_public <- function(bucket) {
     # S3 - NOAA / NASA
     "mur-sst", "era5-pds", "noaa-goes16", "noaa-goes17",
     "noaa-gfs-bdp-pds", "noaa-ghcn-pds", "noaa-cdr-sea-ice-conc-monthly",
-    "noaa-nexrad-level2",
+    "noaa-nexrad-level2", "noaa-nos-cora-pds",
     # S3 - Pangeo / Earthmover
     "pangeo-forge"
   )

@@ -143,6 +143,7 @@ method(store_refs, VirtualiZarrStore) <- function(store, keys) {
         }
         path <- shard$path[r]
         if (is.na(path) || !nzchar(path)) next
+        path <- ref_with_protocol(path, store@remote_protocol)
         out$path[k] <- path
         out$offset[k] <- shard$offset[r]
         out$size[k] <- shard$size[r]

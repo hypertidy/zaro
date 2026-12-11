@@ -1,5 +1,29 @@
 # zaro (development version)
 
+* Kerchunk references whose files have no protocol, written as
+  `bucket/key` (kerchunk keeps paths as fsspec gave them, and s3fs and
+  gcsfs leave the protocol off), are read (#43, NOAA's CORA water levels).
+  `zaro(remote_protocol = "s3")` supplies it, as fsspec's `remote_protocol`
+  does in Python; when the reference document is itself in a bucket
+  (`s3://`, `gs://`), its protocol is the default, so CORA opens from its
+  `s3://` URL with no other argument. Applies to `reference+json://`,
+  `reference+parquet://` and `virtualizarr://`.
+
+* A byte range in a reference that points at a file that is not there is
+  an error, not a chunk of fill values. Since sharded reads (November) a
+  missing local file had read as an absent chunk, which is right for a
+  native store's unwritten shard but not for a reference: CORA's
+  references, taken as local paths, read as all `-9999`. The error names
+  the path, and for a path with no protocol suggests `remote_protocol`.
+  HTTP references already failed this way.
+
+* `reference+json://` reads its document from `s3://` and `gs://` (and
+  `/vsi` paths), with the access given to `zaro()` (`anonymous`, `region`,
+  `endpoint_override`), not only local and HTTP(S) files (#43). That access
+  now applies to a kerchunk store's referenced files too. The CORA bucket
+  (`noaa-nos-cora-pds`) is read anonymously by default, and is in the store
+  gallery.
+
 * Fix `zaro_read()` returning a list-array when `fill_value` is null (every
   coordinate array of the BRAN2023 VirtualiZarr store). Consolidated V2
   metadata turned `null` into `{}`, and V3 metadata never coerced the fill.

@@ -23,7 +23,8 @@
 #'     names, see [zaro_dataset()])
 #'   \item \code{/vsi...}: any GDAL virtual file system path, through gdalraster
 #'     (e.g. \code{/vsicurl/https://...} to keep GDAL's HTTP handling)
-#'   \item \code{reference+json://}: Kerchunk JSON reference store
+#'   \item \code{reference+json://}: Kerchunk JSON reference store (the
+#'     document local, or on http(s), s3, gs or a \code{/vsi} path)
 #'   \item \code{reference+parquet://}: Kerchunk Parquet references, either
 #'     the directory kerchunk and VirtualiZarr write (\code{.zmetadata} and
 #'     \code{<array>/refs.N.parq}; only the files a selection needs are
@@ -57,6 +58,17 @@
 #' anonymously by default. For other public stores, pass
 #' \code{anonymous = TRUE}.
 #'
+#' Kerchunk references may give their files without a protocol, as
+#' \code{bucket/key}: kerchunk writes paths as fsspec gave them, and s3fs
+#' and gcsfs leave the protocol off. In Python the reader supplies it
+#' (fsspec's \code{remote_protocol}); here \code{remote_protocol = "s3"}
+#' (or \code{"gs"}, \code{"https"}) does the same. When the reference
+#' document is itself in a bucket (\code{s3://} or \code{gs://}), its
+#' protocol is the default. Paths with a protocol and absolute local paths
+#' are left alone; a byte range in a file that does not exist is an error.
+#' The access given to \code{zaro()} (\code{anonymous}, \code{region},
+#' \code{endpoint_override}) applies to the referenced files too.
+#'
 #' Opening reads nothing from the store by default (`source` is only checked
 #' to be a non-empty character string); set `validate = TRUE` to read the
 #' root metadata at open.
@@ -69,8 +81,11 @@
 #' @param ... store options: for \code{s3://} and \code{gs://}, arguments for
 #'   the Arrow filesystem constructors (e.g. \code{anonymous = TRUE},
 #'   \code{region}, \code{endpoint_override}), also used for curl-pool
-#'   access; for \code{byterefs://} and \code{flatrefs://}, \code{target}
-#'   (the path remap to apply); for Icechunk sources, the arguments of
+#'   access; for Kerchunk references (\code{reference+json://},
+#'   \code{reference+parquet://}, \code{virtualizarr://}) the same, plus
+#'   \code{remote_protocol} (see Details); for \code{byterefs://} and
+#'   \code{flatrefs://}, \code{target} (the path remap to apply); for
+#'   Icechunk sources, the arguments of
 #'   [zaro_icechunk()] (\code{branch}, \code{tag}, \code{snapshot},
 #'   \code{authorize}, \code{direct}).
 #' @param validate logical. Read the root metadata at open, warning if that
@@ -120,8 +135,16 @@ zaro <- function(source, verbose = zaro_verbose(), ..., validate = FALSE) {
   # strip trailing slashes - avoids double-slash in file.path() paths
   source <- sub("/+$", "", source)
 
+  # kerchunk references: where the document is, and the access asked for,
+  # which its chunks are read with too (known public buckets among those
+  # are found per bucket when they are fetched)
+  ref_scheme <- "^(reference\\+json|reference\\+parquet|virtualizarr)://"
+  ref_doc <- if (grepl(ref_scheme, source)) sub(ref_scheme, "", source)
+  ref_access <- cloud_access(dots)
+  remote_protocol <- check_remote_protocol(dots[["remote_protocol"]])
+
   # for cloud URIs, auto-detect anonymous access for known public buckets
-  bucket <- extract_bucket(source)
+  bucket <- extract_bucket(ref_doc %||% source)
   if (!is.null(bucket) && is_known_public(bucket) &&
       !("anonymous" %in% names(dots))) {
     vmsg("known public bucket '", bucket, "', using anonymous access",
@@ -134,7 +157,7 @@ zaro <- function(source, verbose = zaro_verbose(), ..., validate = FALSE) {
   if (grepl("^reference\\+json://", source)) {
     path <- sub("^reference\\+json://", "", source)
     vmsg("opening Kerchunk JSON reference store: ", path, verbose = verbose)
-    store <- parse_kerchunk_json(path)
+    store <- parse_kerchunk_json(path, access = cloud_access(dots))
   } else if (grepl("^reference\\+parquet://", source)) {
     # Kerchunk Parquet references: a directory (.zmetadata and
     # <array>/refs.N.parq, as kerchunk and VirtualiZarr write) or one table
@@ -240,6 +263,10 @@ zaro <- function(source, verbose = zaro_verbose(), ..., validate = FALSE) {
    store <- LocalStore(root = normalizePath(source, mustWork = FALSE))
   }
   if (grepl("^(s3|gs)://", source)) store@cloud <- cloud_access(dots)
+  if (!is.null(ref_doc)) {
+    store@cloud <- ref_access
+    store@remote_protocol <- remote_protocol %||% ref_doc_protocol(ref_doc)
+  }
 
   # eagerly probe the store if requested
   if (validate) {

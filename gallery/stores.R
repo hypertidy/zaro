@@ -73,5 +73,14 @@ stores <- list(
     has = c("v", "xu_ocean", "yu_ocean", "st_ocean"),
     array = "v", start = c(10, 5, 550, 950), count = c(3, 2, 6, 7),
     type = "integer", dim = c(Time = 3, st_ocean = 2, yu_ocean = 6, xu_ocean = 7)
+  ),
+  list(
+    id = "cora-kerchunk",
+    exercises = paste("reference+json:// on S3, refs as bucket/key with no protocol",
+                      "(NOAA CORA ADCIRC water levels, #43)"),
+    source = paste0("reference+json://s3://noaa-nos-cora-pds/cora_gec/native_grid/",
+                    "water_levels/zarr/fort.63_1979-2022_timeseries.zarr"),
+    array = "zeta", start = c(0, 0), count = c(10, 1),
+    type = "integer", dim = c(time = 10, node = 1)
   )
 )
