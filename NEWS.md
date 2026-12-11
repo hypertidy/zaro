@@ -24,6 +24,10 @@
   (`noaa-nos-cora-pds`) is read anonymously by default, and is in the store
   gallery.
 
+* A plan subset to some of its columns, e.g. `zaro_plan(...)[c("key", "path")]`,
+  is a plain data frame. It kept the plan's class, and printing it failed
+  ("undefined columns selected"). Rows of a plan are still a plan.
+
 * Fix `zaro_read()` returning a list-array when `fill_value` is null (every
   coordinate array of the BRAN2023 VirtualiZarr store). Consolidated V2
   metadata turned `null` into `{}`, and V3 metadata never coerced the fill.
