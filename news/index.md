@@ -2,6 +2,37 @@
 
 ## zaro (development version)
 
+- Fix
+  [`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md)
+  returning a list-array when `fill_value` is null (every coordinate
+  array of the BRAN2023 VirtualiZarr store). Consolidated V2 metadata
+  turned `null` into [`{}`](https://rdrr.io/r/base/Paren.html), and V3
+  metadata never coerced the fill. The fill value is now typed to the
+  array’s dtype (`NA` for bool, `NA_integer_` for integer types,
+  `NA_real_` otherwise).
+
+- [`zaro_chunks()`](https://hypertidy.github.io/zaro/reference/zaro_chunks.md)
+  and
+  [`zaro_chunk_apply()`](https://hypertidy.github.io/zaro/reference/zaro_chunk_apply.md)
+  now plan and fetch chunks through the pooled
+  [`zaro_fetch()`](https://hypertidy.github.io/zaro/reference/zaro_fetch.md)
+  as
+  [`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md)
+  does, and `parallel = TRUE` decodes on mirai daemons
+  ([`mirai::daemons()`](https://mirai.r-lib.org/reference/daemons.html))
+  instead of future. Only fetched bytes and metadata go to the daemons.
+  future, future.apply and future.mirai are no longer used.
+
+- [`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md)
+  and
+  [`zaro_array()`](https://hypertidy.github.io/zaro/reference/zaro_array.md)
+  ignore `parallel`: decoding is cheap next to moving chunks between
+  processes, and it was measured slower.
+
+- [`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md)
+  assembles chunks in place, roughly 25 times faster on multi-chunk
+  reads (it used to copy the whole output once per chunk).
+
 - Icechunk arrays with more than a million chunks have their chunk
   references read by slab, only for the region asked for, instead of the
   whole array’s on first touch. Opening the 37.5 million chunk Bluelink

@@ -15,7 +15,7 @@ Nothing is read when the array is created beyond the metadata."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">zaro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9048</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9049</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -90,9 +90,8 @@ consolidated entries, as for <code><a href="zaro_read.html">zaro_read()</a></cod
 
 
 <dt id="arg-parallel">parallel<a class="anchor" aria-label="anchor" href="#arg-parallel"></a></dt>
-<dd><p>logical. If <code>TRUE</code>, each batch of 4 or more chunks is
-fetched and decoded with <code><a href="https://future.apply.futureverse.org/reference/future_lapply.html" class="external-link">future.apply::future_lapply()</a></code>, as for
-<code><a href="zaro_read.html">zaro_read()</a></code> (the same caveats about store serialization apply).</p></dd>
+<dd><p>Ignored, kept for backward compatibility; chunk batches are
+always fetched and decoded sequentially, as for <code><a href="zaro_read.html">zaro_read()</a></code>.</p></dd>
 
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>

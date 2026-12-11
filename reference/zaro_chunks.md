@@ -1,13 +1,12 @@
 # Read multiple chunks by index range
 
 Fetches and decodes a set of chunks identified by ranges along each
-dimension of the chunk grid, one at a time or in parallel. For batched,
-pooled reads use
-[`zaro_plan()`](https://hypertidy.github.io/zaro/reference/zaro_plan.md)
-and
-[`zaro_fetch()`](https://hypertidy.github.io/zaro/reference/zaro_fetch.md),
-or
-[`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md).
+dimension of the chunk grid. The chunks are planned and fetched in one
+pooled
+[`zaro_fetch()`](https://hypertidy.github.io/zaro/reference/zaro_fetch.md)
+(as in
+[`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md));
+decoding can run in parallel on mirai daemons.
 
 ## Usage
 
@@ -51,7 +50,13 @@ zaro_chunks(
 
 - parallel:
 
-  logical. Use future.apply for parallel fetch+decode.
+  logical. Decode chunks in parallel with
+  [`mirai::mirai_map()`](https://mirai.r-lib.org/reference/mirai_map.html).
+  Needs the mirai package and daemons set up first, e.g.
+  `mirai::daemons(4)`; the daemons must be able to load zaro. Only the
+  fetched bytes and metadata are sent to them, never the store. With
+  fewer than 4 chunks, no daemons, or no mirai, decoding is sequential.
+  Default `FALSE`.
 
 - verbose:
 

@@ -13,7 +13,7 @@ are planned with zaro_plan() and fetched together with zaro_fetch()."></head><bo
 
     <a class="navbar-brand me-2" href="../index.html">zaro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9048</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9049</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -102,13 +102,10 @@ in the consolidated entries.</p></dd>
 
 
 <dt id="arg-parallel">parallel<a class="anchor" aria-label="anchor" href="#arg-parallel"></a></dt>
-<dd><p>logical. If <code>TRUE</code>, decode chunks in parallel using
-<code><a href="https://future.apply.futureverse.org/reference/future_lapply.html" class="external-link">future.apply::future_lapply()</a></code>. Fetching is always one pooled
-<code><a href="zaro_fetch.html">zaro_fetch()</a></code> (concurrent for HTTP), so this helps only when decoding
-is the cost. Requires the <code>future.apply</code> package and a
-<code><a href="https://future.futureverse.org/reference/plan.html" class="external-link">future::plan()</a></code>, e.g.
-<code>future::plan(future.mirai::mirai_multisession)</code>. Skipped for reads
-of fewer than 4 chunks. Default <code>FALSE</code>.</p></dd>
+<dd><p>Ignored, kept for backward compatibility. Fetching is one
+pooled <code><a href="zaro_fetch.html">zaro_fetch()</a></code> (concurrent for HTTP) and decoding is fast next to
+moving chunk bytes and decoded arrays between processes, so reads are
+always sequential here. Use <code><a href="zaro_chunks.html">zaro_chunks()</a></code> for parallel decoding.</p></dd>
 
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>

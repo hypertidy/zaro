@@ -57,15 +57,13 @@ zaro_read(
 
 - parallel:
 
-  logical. If `TRUE`, decode chunks in parallel using
-  [`future.apply::future_lapply()`](https://future.apply.futureverse.org/reference/future_lapply.html).
-  Fetching is always one pooled
+  Ignored, kept for backward compatibility. Fetching is one pooled
   [`zaro_fetch()`](https://hypertidy.github.io/zaro/reference/zaro_fetch.md)
-  (concurrent for HTTP), so this helps only when decoding is the cost.
-  Requires the `future.apply` package and a
-  [`future::plan()`](https://future.futureverse.org/reference/plan.html),
-  e.g. `future::plan(future.mirai::mirai_multisession)`. Skipped for
-  reads of fewer than 4 chunks. Default `FALSE`.
+  (concurrent for HTTP) and decoding is fast next to moving chunk bytes
+  and decoded arrays between processes, so reads are always sequential
+  here. Use
+  [`zaro_chunks()`](https://hypertidy.github.io/zaro/reference/zaro_chunks.md)
+  for parallel decoding.
 
 - verbose:
 

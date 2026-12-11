@@ -1,8 +1,8 @@
 # zaro: Read 'Zarr' Arrays from Native and Virtual Stores
 
 A low-level reader for 'Zarr' arrays
-(<https://zarr-specs.readthedocs.io/>), versions 2 and 3 including
-sharded version 3, native or virtual, from local disk, HTTP(S), Amazon
+(<https://zarr-specs.readthedocs.io/>), versions 2 and 3 (including
+version 3 shards), native or virtual, from local disk, HTTP(S), Amazon
 'S3' and Google Cloud Storage. Virtual stores read the bytes of existing
 'NetCDF', 'HDF5' and 'GeoTIFF' files in place, from 'Kerchunk' 'JSON'
 and 'Parquet' references, 'VirtualiZarr' manifests and 'byterefs' tables

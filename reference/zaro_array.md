@@ -41,12 +41,9 @@ zaro_array(
 
 - parallel:
 
-  logical. If `TRUE`, each batch of 4 or more chunks is fetched and
-  decoded with
-  [`future.apply::future_lapply()`](https://future.apply.futureverse.org/reference/future_lapply.html),
-  as for
-  [`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md)
-  (the same caveats about store serialization apply).
+  Ignored, kept for backward compatibility; chunk batches are always
+  fetched and decoded sequentially, as for
+  [`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md).
 
 - verbose:
 

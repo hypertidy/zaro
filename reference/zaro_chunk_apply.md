@@ -51,7 +51,9 @@ zaro_chunk_apply(
 
 - parallel:
 
-  logical. Use future.apply for parallel execution.
+  logical. Decode chunks in parallel on mirai daemons, as for
+  [`zaro_chunks()`](https://hypertidy.github.io/zaro/reference/zaro_chunks.md).
+  Default `FALSE`.
 
 - verbose:
 
