@@ -8,14 +8,43 @@
 
 * `zaro_chunks()` and `zaro_chunk_apply()` now plan and fetch chunks through
   the pooled `zaro_fetch()` as `zaro_read()` does, and `parallel = TRUE`
-  decodes on mirai daemons (`mirai::daemons()`) instead of future. Only fetched bytes and metadata go to the daemons.
-  future, future.apply and future.mirai are no longer used.
+  decodes on mirai daemons (`mirai::daemons()`) instead of future. Only
+  fetched bytes and metadata go to the daemons. future, future.apply and
+  future.mirai are no longer used.
 
 * `zaro_read()` and `zaro_array()` ignore `parallel`: decoding is cheap next to
   moving chunks between processes, and it was measured slower.
 
 * `zaro_read()` assembles chunks in place, roughly 25 times faster on
   multi-chunk reads (it used to copy the whole output once per chunk).
+
+* Icechunk arrays with more than a million chunks have their chunk
+  references read by slab, only for the region asked for, instead of the
+  whole array's on first touch. Opening the 37.5 million chunk Bluelink
+  temperature repository and reading one profile no longer loads every
+  reference (the R process was killed for memory). Needs a tabularberg
+  with `ic_chunk_refs(chunks =)`; with an older one the whole table is
+  read as before. `options(zaro.icechunk_whole_refs = )` sets the
+  threshold.
+
+* `zaro("reference+parquet://...")` opens a kerchunk Parquet reference
+  directory (`.zmetadata` and `<array>/refs.N.parq`), not only a single
+  table. It is the layout `virtualizarr://` already read, which was not
+  obvious from that name. The rows per file now come from `record_size` in
+  `.zmetadata` when it is there.
+
+* Reading a local `virtualizarr://` store under the temporary directory no
+  longer deletes its `refs.N.parq` files: the cleanup meant for downloaded
+  copies matched any path under `/tmp`.
+
+* HTTP connections are kept open between fetches. `zaro_fetch()` made a new
+  curl pool on every call, so code that reads one chunk per call (base R
+  subsetting a `zaro_array()` chunk by chunk, a loop of small reads) opened
+  a new connection, and for HTTPS a new TLS handshake, per chunk. That was
+  slow, and a THREDDS server answered it by resetting the connection after
+  about 20 requests. The pool now lives for the session (per process).
+  `attr(, "stats")` gains `connections`, the number newly opened;
+  `options(zaro.http_keepalive = FALSE)` restores a pool per call.
 
 * Fixes from win-builder and R-universe's macOS and Windows checks (#39):
   * Icechunk virtual chunks in local files read with `direct = TRUE` on
