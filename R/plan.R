@@ -241,6 +241,23 @@ decode_shard_index <- function(raw, n_inner, shard) {
 }
 
 
+#' A plan without all of its refs-table columns is a plain data frame
+#'
+#' Rows of a plan are a plan (zaro_fetch() takes them); a selection of its
+#' columns is not, and printed as one it failed.
+#' @export
+#' @noRd
+`[.zaro_plan` <- function(x, ...) {
+  out <- NextMethod()
+  if (is.data.frame(out) &&
+      !all(c("key", "path", "offset", "size", "transport", "data") %in% names(out))) {
+    attr(out, "array") <- NULL
+    attr(out, "meta") <- NULL
+    class(out) <- "data.frame"
+  }
+  out
+}
+
 #' @export
 print.zaro_plan <- function(x, ...) {
   s <- plan_summary(x)

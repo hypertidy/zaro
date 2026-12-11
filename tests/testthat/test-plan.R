@@ -112,3 +112,22 @@ test_that("a selection past the array's extent is clamped, with a warning", {
                  "dimension\\(s\\) 3; clamping")
   expect_equal(nrow(p), 1L)
 })
+
+test_that("rows of a plan are a plan; a selection of its columns is a data frame", {
+  s <- zaro(system.file("extdata", "example.zarr", package = "zaro"), verbose = FALSE)
+  p <- zaro_plan(s, "temp", verbose = FALSE)
+
+  rows <- p[1:2, ]
+  expect_s3_class(rows, "zaro_plan")
+  expect_identical(attr(rows, "array"), "temp")
+  expect_output(print(rows), "<zaro_plan> 'temp': 2 chunk")
+
+  ## printing these failed ("undefined columns selected")
+  for (sub in list(p[c("key", "path")], p[, c("key", "path")],
+                   p[1:2, c("key", "transport")])) {
+    expect_identical(class(sub), "data.frame")
+    expect_null(attr(sub, "array"))
+    expect_output(print(sub), "key")
+  }
+  expect_type(p[, "path"], "character")
+})
