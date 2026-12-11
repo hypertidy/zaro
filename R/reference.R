@@ -13,14 +13,16 @@
 
 #' Parse a Kerchunk JSON reference document
 #'
-#' @param source path or URL to the JSON reference file, or a raw vector
+#' @param source path or URL to the JSON reference file (local, http(s),
+#'   s3, gs or /vsi), or a raw vector
+#' @param access a cloud_access() list, for an s3:// or gs:// document
 #' @returns ReferenceStore object
 #' @noRd
-parse_kerchunk_json <- function(source) {
+parse_kerchunk_json <- function(source, access = list()) {
   if (is.raw(source)) {
     txt <- rawToChar(source)
   } else if (is.character(source)) {
-    txt <- readr_or_readlines(source)
+    txt <- rawToChar(read_object(source, access))
   } else {
     stop("source must be a file path, URL, or raw vector", call. = FALSE)
   }
@@ -120,24 +122,4 @@ read_refs_parquet <- function(file) {
     if (inherits(tbl[[nm]], "blob")) tbl[[nm]] <- unclass(tbl[[nm]])
   }
   as.data.frame(tbl, stringsAsFactors = FALSE)
-}
-
-
-#' Read text from a file path or URL
-#' @noRd
-readr_or_readlines <- function(source) {
-  if (grepl("^https?://", source)) {
-    # try gdalraster VSI first for HTTP
-    if (requireNamespace("gdalraster", quietly = TRUE)) {
-      vsi_path <- paste0("/vsicurl/", source)
-      tryCatch({
-        con <- methods::new(gdalraster::VSIFile, vsi_path, "rb")
-        raw <- tryCatch(con$ingest(-1), finally = con$close())
-        return(rawToChar(raw))
-      }, error = function(e) NULL)
-    }
-    # fallback to base R
-    return(paste(readLines(url(source), warn = FALSE), collapse = "\n"))
-  }
-  paste(readLines(source, warn = FALSE), collapse = "\n")
 }

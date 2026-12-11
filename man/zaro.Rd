@@ -18,8 +18,11 @@ silence zaro everywhere.}
 \item{...}{store options: for \code{s3://} and \code{gs://}, arguments for
 the Arrow filesystem constructors (e.g. \code{anonymous = TRUE},
 \code{region}, \code{endpoint_override}), also used for curl-pool
-access; for \code{byterefs://} and \code{flatrefs://}, \code{target}
-(the path remap to apply); for Icechunk sources, the arguments of
+access; for Kerchunk references (\code{reference+json://},
+\code{reference+parquet://}, \code{virtualizarr://}) the same, plus
+\code{remote_protocol} (see Details); for \code{byterefs://} and
+\code{flatrefs://}, \code{target} (the path remap to apply); for
+Icechunk sources, the arguments of
 \code{\link[=zaro_icechunk]{zaro_icechunk()}} (\code{branch}, \code{tag}, \code{snapshot},
 \code{authorize}, \code{direct}).}
 
@@ -45,7 +48,8 @@ store can't be listed, so it needs consolidated metadata (or array
 names, see \code{\link[=zaro_dataset]{zaro_dataset()}})
 \item \code{/vsi...}: any GDAL virtual file system path, through gdalraster
 (e.g. \code{/vsicurl/https://...} to keep GDAL's HTTP handling)
-\item \code{reference+json://}: Kerchunk JSON reference store
+\item \code{reference+json://}: Kerchunk JSON reference store (the
+document local, or on http(s), s3, gs or a \code{/vsi} path)
 \item \code{reference+parquet://}: Kerchunk Parquet references, either
 the directory kerchunk and VirtualiZarr write (\code{.zmetadata} and
 \code{<array>/refs.N.parq}; only the files a selection needs are
@@ -79,6 +83,17 @@ automatically.
 Known public buckets (e.g. cmip6, aodn-cloud-optimised) are accessed
 anonymously by default. For other public stores, pass
 \code{anonymous = TRUE}.
+
+Kerchunk references may give their files without a protocol, as
+\code{bucket/key}: kerchunk writes paths as fsspec gave them, and s3fs
+and gcsfs leave the protocol off. In Python the reader supplies it
+(fsspec's \code{remote_protocol}); here \code{remote_protocol = "s3"}
+(or \code{"gs"}, \code{"https"}) does the same. When the reference
+document is itself in a bucket (\code{s3://} or \code{gs://}), its
+protocol is the default. Paths with a protocol and absolute local paths
+are left alone; a byte range in a file that does not exist is an error.
+The access given to \code{zaro()} (\code{anonymous}, \code{region},
+\code{endpoint_override}) applies to the referenced files too.
 
 Opening reads nothing from the store by default (\code{source} is only checked
 to be a non-empty character string); set \code{validate = TRUE} to read the

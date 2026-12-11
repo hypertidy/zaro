@@ -21,7 +21,10 @@ ZaroStore <- new_class("ZaroStore", properties = list(
   root = class_character,
   # how an s3:// or gs:// store was opened (anonymous, region,
   # endpoint_override): lets zaro_fetch() pool its objects over HTTPS
-  cloud = new_property(class_list, default = list())
+  cloud = new_property(class_list, default = list()),
+  # kerchunk references: the protocol for paths written without one
+  # (s3fs and gcsfs give "bucket/key"); "" reads them as local files
+  remote_protocol = new_property(class_character, default = "")
 ))
 
 store_get <- new_generic("store_get", "store")
@@ -260,7 +263,8 @@ method(store_refs, ReferenceStore) <- function(store, keys) {
       next
     }
     ref <- as.list(ref)
-    out$path[i] <- expand_template(as.character(ref[[1]]), store@templates)
+    out$path[i] <- ref_with_protocol(expand_template(as.character(ref[[1]]), store@templates),
+                                     store@remote_protocol)
     out$offset[i] <- if (length(ref) >= 3L) as.numeric(ref[[2]]) else 0
     out$size[i] <- if (length(ref) >= 3L) as.numeric(ref[[3]]) else NA_real_
     out$transport[i] <- url_transport(out$path[i])

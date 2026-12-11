@@ -211,7 +211,8 @@ shard_indexes <- function(store, srefs, n_inner, shard) {
       b <- r$data[[1L]]
       raw[[i]] <- if (at_end) b[seq.int(length(b) - size + 1, length(b))] else b[seq_len(size)]
     } else {
-      raw[i] <- list(fetch_ref(store, r))
+      # a missing shard is unwritten: its chunks read as fill
+      raw[i] <- list(fetch_ref(store, r, absent_ok = TRUE))
     }
   }
   if (at_end && tail > 0) {

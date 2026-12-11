@@ -52,12 +52,65 @@ url_transport <- function(url) {
 }
 
 
+#' Reference paths without a protocol, as kerchunk writes s3fs's "bucket/key"
+#'
+#' Absolute local paths (`/`, `~`, `C:/`, `\\\\server`) are not bare.
+#' @noRd
+ref_is_bare <- function(path) {
+  !is.na(path) & nzchar(path) &
+    !grepl("^[A-Za-z][A-Za-z0-9+.-]*://", path) &
+    !grepl("^(/|~|\\\\|[A-Za-z]:[/\\\\])", path)
+}
+
+#' Give bare reference paths the store's remote protocol
+#'
+#' fsspec's reference reader takes the protocol for such paths from its
+#' `remote_protocol` argument; zaro() takes it from the same argument, or
+#' from the reference document when that is in a bucket.
+#' @noRd
+ref_with_protocol <- function(path, protocol) {
+  if (!nzchar(protocol)) return(path)
+  bare <- ref_is_bare(path)
+  path[bare] <- paste0(protocol, "://", path[bare])
+  path
+}
+
+#' The remote protocol a reference document implies: that of its bucket
+#'
+#' Only s3 and gs: a bare path in a document served over HTTP(S) is most
+#' likely a bucket and key too, not a host, so it is left to the user.
+#' @noRd
+ref_doc_protocol <- function(path) {
+  if (grepl("^(s3://|/vsis3/)", path)) "s3"
+  else if (grepl("^(gs://|/vsigs/)", path)) "gs"
+  else ""
+}
+
+#' Check zaro(remote_protocol =): NULL, or "s3", "gs", "http", "https", or
+#' "" for local files
+#' @noRd
+check_remote_protocol <- function(x) {
+  if (is.null(x)) return(NULL)
+  map <- c(s3 = "s3", gs = "gs", gcs = "gs", http = "http", https = "https",
+           file = "", local = "")
+  p <- if (is.character(x) && length(x) == 1L && !is.na(x)) sub("://$", "", x) else NA
+  if (is.na(p) || !(p %in% c(names(map), ""))) {
+    stop("'remote_protocol' must be one of \"s3\", \"gs\", \"http\", \"https\" ",
+         "or \"\" (local files)", call. = FALSE)
+  }
+  if (nzchar(p)) unname(map[p]) else ""
+}
+
+
 #' Fetch the bytes for one refs-table row
 #'
 #' Returns a raw vector, or NULL for an absent chunk (or a whole-object read
-#' that finds nothing).
+#' that finds nothing). A byte range that cannot be read is an error unless
+#' `absent_ok`: a reference says the bytes are there, so a missing file is
+#' a broken reference, not an unwritten chunk (as for http_fetch()). Shard
+#' index reads pass `absent_ok = TRUE`, since a missing shard is unwritten.
 #' @noRd
-fetch_ref <- function(store, ref) {
+fetch_ref <- function(store, ref, absent_ok = is.na(ref$size)) {
   stopifnot(nrow(ref) == 1L)
   switch(ref$transport,
     absent = NULL,
@@ -68,10 +121,46 @@ fetch_ref <- function(store, ref) {
       if (is.na(ref$size)) {
         read_whole(ref$path, ref$transport)
       } else {
-        byte_range_read(ref$path, ref$offset, ref$size)
+        got <- byte_range_read(ref$path, ref$offset, ref$size)
+        if (is.null(got) && !absent_ok) stop_missing_ref(ref)
+        got
       }
     }
   )
+}
+
+#' The error for a reference to a file that is not there
+#' @noRd
+stop_missing_ref <- function(ref) {
+  msg <- sprintf("chunk '%s' refers to '%s', which does not exist", ref$key, ref$path)
+  if (ref_is_bare(ref$path)) {
+    msg <- paste0(msg, "\nThe path has no protocol, so it was read as a local file. ",
+                  "If it is an object in a bucket (bucket/key), give the protocol, ",
+                  "e.g. zaro(..., remote_protocol = \"s3\").")
+  }
+  stop(msg, call. = FALSE)
+}
+
+#' Read a reference document with the access given to zaro()
+#'
+#' s3:// and gs:// objects whose access is known (anonymous, a known public
+#' bucket, or S3 keys in the environment) are fetched as HTTPS through the
+#' curl pool; anything else through read_whole(). Not found is an error.
+#' @noRd
+read_object <- function(path, access = list()) {
+  if (grepl("^(s3|gs)://", path)) {
+    ch <- cloud_https(path, access)
+    if (!is.na(ch$url)) {
+      got <- http_fetch(ch$url, 0, NA_real_, max_con = 1L,
+                        absent_ok = TRUE, opts = ch$opts)[[1L]]
+      if (is.null(got)) stop("cannot read '", path, "' (not found, or access denied)",
+                             call. = FALSE)
+      return(got)
+    }
+  }
+  got <- read_whole(path)
+  if (is.null(got)) stop("cannot read '", path, "'", call. = FALSE)
+  got
 }
 
 
