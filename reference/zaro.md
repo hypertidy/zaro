@@ -21,7 +21,8 @@ appropriate backend based on the URI scheme:
 - `/vsi...`: any GDAL virtual file system path, through gdalraster (e.g.
   `/vsicurl/https://...` to keep GDAL's HTTP handling)
 
-- `reference+json://`: Kerchunk JSON reference store
+- `reference+json://`: Kerchunk JSON reference store (the document
+  local, or on http(s), s3, gs or a `/vsi` path)
 
 - `reference+parquet://`: Kerchunk Parquet references, either the
   directory kerchunk and VirtualiZarr write (`.zmetadata` and
@@ -74,7 +75,9 @@ zaro(source, verbose = zaro_verbose(), ..., validate = FALSE)
 
   store options: for `s3://` and `gs://`, arguments for the Arrow
   filesystem constructors (e.g. `anonymous = TRUE`, `region`,
-  `endpoint_override`), also used for curl-pool access; for
+  `endpoint_override`), also used for curl-pool access; for Kerchunk
+  references (`reference+json://`, `reference+parquet://`,
+  `virtualizarr://`) the same, plus `remote_protocol` (see Details); for
   `byterefs://` and `flatrefs://`, `target` (the path remap to apply);
   for Icechunk sources, the arguments of
   [`zaro_icechunk()`](https://hypertidy.github.io/zaro/reference/zaro_icechunk.md)
@@ -98,6 +101,16 @@ automatically.
 Known public buckets (e.g. cmip6, aodn-cloud-optimised) are accessed
 anonymously by default. For other public stores, pass
 `anonymous = TRUE`.
+
+Kerchunk references may give their files without a protocol, as
+`bucket/key`: kerchunk writes paths as fsspec gave them, and s3fs and
+gcsfs leave the protocol off. In Python the reader supplies it (fsspec's
+`remote_protocol`); here `remote_protocol = "s3"` (or `"gs"`, `"https"`)
+does the same. When the reference document is itself in a bucket
+(`s3://` or `gs://`), its protocol is the default. Paths with a protocol
+and absolute local paths are left alone; a byte range in a file that
+does not exist is an error. The access given to `zaro()` (`anonymous`,
+`region`, `endpoint_override`) applies to the referenced files too.
 
 Opening reads nothing from the store by default (`source` is only
 checked to be a non-empty character string); set `validate = TRUE` to

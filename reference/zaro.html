@@ -13,7 +13,8 @@ store can't be listed, so it needs consolidated metadata (or array
 names, see zaro_dataset())
 /vsi...: any GDAL virtual file system path, through gdalraster
 (e.g. /vsicurl/https://... to keep GDAL's HTTP handling)
-reference+json://: Kerchunk JSON reference store
+reference+json://: Kerchunk JSON reference store (the
+document local, or on http(s), s3, gs or a /vsi path)
 reference+parquet://: Kerchunk Parquet references, either
 the directory kerchunk and VirtualiZarr write (.zmetadata and
 &amp;lt;array&amp;gt;/refs.N.parq; only the files a selection needs are
@@ -52,7 +53,8 @@ store can't be listed, so it needs consolidated metadata (or array
 names, see zaro_dataset())
 /vsi...: any GDAL virtual file system path, through gdalraster
 (e.g. /vsicurl/https://... to keep GDAL's HTTP handling)
-reference+json://: Kerchunk JSON reference store
+reference+json://: Kerchunk JSON reference store (the
+document local, or on http(s), s3, gs or a /vsi path)
 reference+parquet://: Kerchunk Parquet references, either
 the directory kerchunk and VirtualiZarr write (.zmetadata and
 &amp;lt;array&amp;gt;/refs.N.parq; only the files a selection needs are
@@ -85,7 +87,7 @@ icechunk_storage object works too. See zaro_icechunk()
 
     <a class="navbar-brand me-2" href="../index.html">zaro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9049</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9051</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -135,7 +137,8 @@ store can't be listed, so it needs consolidated metadata (or array
 names, see <code><a href="zaro_dataset.html">zaro_dataset()</a></code>)</p></li>
 <li><p><code>/vsi...</code>: any GDAL virtual file system path, through gdalraster
 (e.g. <code>/vsicurl/https://...</code> to keep GDAL's HTTP handling)</p></li>
-<li><p><code>reference+json://</code>: Kerchunk JSON reference store</p></li>
+<li><p><code>reference+json://</code>: Kerchunk JSON reference store (the
+document local, or on http(s), s3, gs or a <code>/vsi</code> path)</p></li>
 <li><p><code>reference+parquet://</code>: Kerchunk Parquet references, either
 the directory kerchunk and VirtualiZarr write (<code>.zmetadata</code> and
 <code>&lt;array&gt;/refs.N.parq</code>; only the files a selection needs are
@@ -186,8 +189,11 @@ silence zaro everywhere.</p></dd>
 <dd><p>store options: for <code>s3://</code> and <code>gs://</code>, arguments for
 the Arrow filesystem constructors (e.g. <code>anonymous = TRUE</code>,
 <code>region</code>, <code>endpoint_override</code>), also used for curl-pool
-access; for <code>byterefs://</code> and <code>flatrefs://</code>, <code>target</code>
-(the path remap to apply); for Icechunk sources, the arguments of
+access; for Kerchunk references (<code>reference+json://</code>,
+<code>reference+parquet://</code>, <code>virtualizarr://</code>) the same, plus
+<code>remote_protocol</code> (see Details); for <code>byterefs://</code> and
+<code>flatrefs://</code>, <code>target</code> (the path remap to apply); for
+Icechunk sources, the arguments of
 <code><a href="zaro_icechunk.html">zaro_icechunk()</a></code> (<code>branch</code>, <code>tag</code>, <code>snapshot</code>,
 <code>authorize</code>, <code>direct</code>).</p></dd>
 
@@ -209,6 +215,16 @@ automatically.</p>
 <p>Known public buckets (e.g. cmip6, aodn-cloud-optimised) are accessed
 anonymously by default. For other public stores, pass
 <code>anonymous = TRUE</code>.</p>
+<p>Kerchunk references may give their files without a protocol, as
+<code>bucket/key</code>: kerchunk writes paths as fsspec gave them, and s3fs
+and gcsfs leave the protocol off. In Python the reader supplies it
+(fsspec's <code>remote_protocol</code>); here <code>remote_protocol = "s3"</code>
+(or <code>"gs"</code>, <code>"https"</code>) does the same. When the reference
+document is itself in a bucket (<code>s3://</code> or <code>gs://</code>), its
+protocol is the default. Paths with a protocol and absolute local paths
+are left alone; a byte range in a file that does not exist is an error.
+The access given to <code>zaro()</code> (<code>anonymous</code>, <code>region</code>,
+<code>endpoint_override</code>) applies to the referenced files too.</p>
 <p>Opening reads nothing from the store by default (<code>source</code> is only checked
 to be a non-empty character string); set <code>validate = TRUE</code> to read the
 root metadata at open.</p>
