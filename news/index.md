@@ -29,6 +29,11 @@
   The CORA bucket (`noaa-nos-cora-pds`) is read anonymously by default,
   and is in the store gallery.
 
+- A plan subset to some of its columns,
+  e.g. `zaro_plan(...)[c("key", "path")]`, is a plain data frame. It
+  kept the plan’s class, and printing it failed (“undefined columns
+  selected”). Rows of a plan are still a plan.
+
 - Fix
   [`zaro_read()`](https://hypertidy.github.io/zaro/reference/zaro_read.md)
   returning a list-array when `fill_value` is null (every coordinate
