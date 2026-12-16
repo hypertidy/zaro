@@ -11,6 +11,7 @@ zaro_plan(
   count = NULL,
   meta = NULL,
   chunks = NULL,
+  check = FALSE,
   verbose = zaro_verbose()
 )
 }
@@ -28,6 +29,10 @@ axis. Default the whole array.}
 \item{chunks}{optional integer matrix of 0-based chunk grid indices (one
 row per chunk, Zarr dimension order), instead of \code{start}/\code{count}.}
 
+\item{check}{logical. Find out which chunks of a native store exist (see
+Details); otherwise their \code{present} is \code{NA}. Default \code{FALSE}: planning
+a native store makes no request.}
+
 \item{verbose}{logical. Emit diagnostic messages. Default
 \code{getOption("zaro.verbose", TRUE)}.}
 }
@@ -35,8 +40,9 @@ row per chunk, Zarr dimension order), instead of \code{start}/\code{count}.}
 A \code{zaro_plan} data frame, one row per chunk, in the shape of a
 byterefs view (\url{https://github.com/byterefs/spec}):
 \code{dim_0}, ..., \verb{dim_\{n-1\}} (the chunk's 0-based grid index, Zarr
-dimension order), \code{present} (\code{FALSE} for an absent chunk, read as
-\code{fill_value}), \code{path} (where the bytes are), \code{offset}, \code{size} (\code{NA} for
+dimension order), \code{present} (\code{TRUE} for a chunk the store has, \code{FALSE}
+for an absent chunk, read as \code{fill_value}, \code{NA} for a native chunk not
+checked), \code{path} (where the bytes are), \code{offset}, \code{size} (\code{NA} for
 a whole object of unknown size), \code{data} (list of raw, for inline
 chunks), then zaro's own columns: \code{key} (the Zarr key) and \code{transport}
 (\code{"store"}, \code{"http"}, \code{"s3"}, \code{"gs"}, \code{"vsi"}, \code{"local"}, \code{"inline"} or
@@ -55,6 +61,17 @@ store may fetch the manifest or row groups it needs (cached in the
 store).
 }
 \details{
+A virtual store, an Icechunk manifest or a shard index says which chunks
+exist. A native unsharded store does not: a chunk is a whole object that
+may never have been written (it reads as \code{fill_value}), so its \code{present}
+is \code{NA} until it is asked for. \code{check = TRUE} asks: a file test for a
+local store, a HEAD request per chunk over HTTP(S) (through the same
+connection pool as \code{\link[=zaro_fetch]{zaro_fetch()}}, so S3 and GCS too when their access
+is known, as for fetching), a listing of each chunk directory for S3 or
+GCS with other credentials (through Arrow), and the store's own test
+otherwise. A chunk found missing becomes absent, so fetching the plan
+makes no request for it.
+
 The result is a data frame you can inspect, filter, save or hand to
 another tool. Printing it summarises the cost: requests, known bytes and
 hosts.
@@ -64,6 +81,9 @@ f <- system.file("extdata", "example.zarr", package = "zaro")
 store <- zaro(f)
 p <- zaro_plan(store, "temp", start = c(0, 0, 0), count = c(1, NA, NA))
 p                          # one row per chunk, whole local files
+table(p$present, useNA = "ifany")    # not known to exist until asked
+p <- zaro_plan(store, "temp", check = TRUE)
+table(p$present)
 ## a sharded array: byte ranges within each shard
 zaro_plan(store, "detail/elev", start = c(0, 0), count = c(4, 8))
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

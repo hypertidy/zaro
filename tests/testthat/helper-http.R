@@ -1,6 +1,7 @@
 # A small local HTTP server for the fetcher tests: serves files under `dir`
 # with single byte-range support, 404 for missing files, a 503 the first
-# time any path containing "flaky" is requested, an optional delay per
+# time any path containing "flaky" is requested, HEAD (405 for any path
+# containing "nohead"), an optional delay per
 # request, and GET /_stats -> {"requests": n, "max_active": k,
 # "connections": c}. With keepalive = TRUE it speaks HTTP/1.1 and keeps
 # connections open. Needs python3; tests skip without it. ASCII only.
@@ -15,6 +16,13 @@ class H(http.server.BaseHTTPRequestHandler):
     if keepalive: protocol_version = "HTTP/1.1"
     counted = False
     def log_message(self, *a): pass
+    def do_HEAD(self):
+        with lock: st["requests"] += 1
+        p = os.path.join(root, self.path.lstrip("/").split("?")[0])
+        code = 405 if "nohead" in self.path else 200 if os.path.isfile(p) else 404
+        self.send_response(code)
+        self.send_header("Content-Length", str(os.path.getsize(p)) if code == 200 else "0")
+        self.end_headers()
     def do_GET(self):
         if self.path == "/_stats":
             b = json.dumps({"requests": st["requests"], "max_active": st["max_active"],

@@ -42,9 +42,10 @@ method(store_range, ZaroStore) <- function(store, key, offset, length) {
   raw[seq.int(offset + 1, length.out = length)]
 }
 
-# Any store: fetch each key through store_get() ("store" transport)
+# Any store: fetch each key through store_get() ("store" transport). A key
+# is not known to exist until it is asked for.
 method(store_refs, ZaroStore) <- function(store, keys) {
-  refs_frame(keys, path = keys, transport = "store")
+  refs_frame(keys, path = keys, transport = "store", known = FALSE)
 }
 
 # -- Local filesystem store (base R) ----------------------------------------
@@ -71,7 +72,7 @@ method(store_range, LocalStore) <- function(store, key, offset, length) {
 
 method(store_refs, LocalStore) <- function(store, keys) {
   refs_frame(keys, path = paste0(store@root, "/", keys), offset = 0,
-             transport = "local")
+             transport = "local", known = FALSE)
 }
 
 method(store_exists, LocalStore) <- function(store, key) {
@@ -112,14 +113,15 @@ method(store_range, ArrowStore) <- function(store, key, offset, length) {
   }, error = function(e) NULL)
 }
 
-# Native chunks are whole objects: no request needed to plan them. S3 and
-# GCS are read through the store's own Arrow filesystem (credentials,
-# region), local files directly.
+# Native chunks are whole objects: no request needed to plan them (nor to
+# know whether they exist). S3 and GCS are read through the store's own
+# Arrow filesystem (credentials, region), local files directly.
 method(store_refs, ArrowStore) <- function(store, keys) {
   scheme <- switch(class(store@fs)[1], S3FileSystem = "s3://",
                    GcsFileSystem = "gs://", "")
   refs_frame(keys, path = paste0(scheme, store@root, "/", keys),
-             offset = 0, transport = if (nzchar(scheme)) "store" else "local")
+             offset = 0, transport = if (nzchar(scheme)) "store" else "local",
+             known = FALSE)
 }
 
 method(store_exists, ArrowStore) <- function(store, key) {
@@ -161,7 +163,7 @@ method(store_exists, HttpStore) <- function(store, key) {
 
 method(store_refs, HttpStore) <- function(store, keys) {
   refs_frame(keys, path = paste0(store@root, "/", keys), offset = 0,
-             transport = "http")
+             transport = "http", known = FALSE)
 }
 
 #' GET a URL: raw on 200, NULL when it does not exist (404/403/410),
@@ -217,7 +219,7 @@ method(store_refs, VSIStore) <- function(store, keys) {
   http <- startsWith(store@root, "/vsicurl/")
   if (http) url <- sub("^/vsicurl/", "", url)
   refs_frame(keys, path = url, offset = 0,
-             transport = if (http) "http" else "vsi")
+             transport = if (http) "http" else "vsi", known = FALSE)
 }
 
 method(store_exists, VSIStore) <- function(store, key) {

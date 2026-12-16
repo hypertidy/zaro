@@ -19,6 +19,17 @@
 #' store may fetch the manifest or row groups it needs (cached in the
 #' store).
 #'
+#' A virtual store, an Icechunk manifest or a shard index says which chunks
+#' exist. A native unsharded store does not: a chunk is a whole object that
+#' may never have been written (it reads as `fill_value`), so its `present`
+#' is `NA` until it is asked for. `check = TRUE` asks: a file test for a
+#' local store, a HEAD request per chunk over HTTP(S) (through the same
+#' connection pool as [zaro_fetch()], so S3 and GCS too when their access
+#' is known, as for fetching), a listing of each chunk directory for S3 or
+#' GCS with other credentials (through Arrow), and the store's own test
+#' otherwise. A chunk found missing becomes absent, so fetching the plan
+#' makes no request for it.
+#'
 #' The result is a data frame you can inspect, filter, save or hand to
 #' another tool. Printing it summarises the cost: requests, known bytes and
 #' hosts.
@@ -31,13 +42,17 @@
 #' @param meta optional array metadata, as for [zaro_read()].
 #' @param chunks optional integer matrix of 0-based chunk grid indices (one
 #'   row per chunk, Zarr dimension order), instead of `start`/`count`.
+#' @param check logical. Find out which chunks of a native store exist (see
+#'   Details); otherwise their `present` is `NA`. Default `FALSE`: planning
+#'   a native store makes no request.
 #' @param verbose logical. Emit diagnostic messages. Default
 #'   `getOption("zaro.verbose", TRUE)`.
 #' @returns A `zaro_plan` data frame, one row per chunk, in the shape of a
 #'   byterefs view (\url{https://github.com/byterefs/spec}):
 #'   `dim_0`, ..., `dim_{n-1}` (the chunk's 0-based grid index, Zarr
-#'   dimension order), `present` (`FALSE` for an absent chunk, read as
-#'   `fill_value`), `path` (where the bytes are), `offset`, `size` (`NA` for
+#'   dimension order), `present` (`TRUE` for a chunk the store has, `FALSE`
+#'   for an absent chunk, read as `fill_value`, `NA` for a native chunk not
+#'   checked), `path` (where the bytes are), `offset`, `size` (`NA` for
 #'   a whole object of unknown size), `data` (list of raw, for inline
 #'   chunks), then zaro's own columns: `key` (the Zarr key) and `transport`
 #'   (`"store"`, `"http"`, `"s3"`, `"gs"`, `"vsi"`, `"local"`, `"inline"` or
@@ -50,6 +65,9 @@
 #' store <- zaro(f)
 #' p <- zaro_plan(store, "temp", start = c(0, 0, 0), count = c(1, NA, NA))
 #' p                          # one row per chunk, whole local files
+#' table(p$present, useNA = "ifany")    # not known to exist until asked
+#' p <- zaro_plan(store, "temp", check = TRUE)
+#' table(p$present)
 #' ## a sharded array: byte ranges within each shard
 #' zaro_plan(store, "detail/elev", start = c(0, 0), count = c(4, 8))
 #' @examplesIf interactive()
@@ -61,7 +79,8 @@
 #' p                          # 60 byte ranges on one host, ~4 MB
 #' table(p$transport)
 zaro_plan <- function(store, path = "", start = NULL, count = NULL,
-                      meta = NULL, chunks = NULL, verbose = zaro_verbose()) {
+                      meta = NULL, chunks = NULL, check = FALSE,
+                      verbose = zaro_verbose()) {
   if (path == ".") path <- ""
   if (inherits(store, "zaro_dataset")) {
     a <- dataset_array(store, path, meta)
@@ -92,12 +111,67 @@ zaro_plan <- function(store, path = "", start = NULL, count = NULL,
   dims <- as.data.frame(chunks)
   names(dims) <- paste0("dim_", seq_len(ncol(chunks)) - 1L)
   plan$present <- plan$transport != "absent"
+  plan$present[plan$present & !(plan$known %||% TRUE)] <- NA
+  if (isTRUE(check)) plan <- plan_check(store, plan)
   plan <- cbind(dims, plan[c("present", "path", "offset", "size")],
                 plan["data"], plan[c("key", "transport")])
   vmsg("planned ", nrow(plan), " chunk(s) for path '", path, "'",
        verbose = verbose)
   structure(plan, class = c("zaro_plan", "data.frame"), array = path,
             meta = meta)
+}
+
+
+#' Find out whether a plan's unchecked chunks exist
+#'
+#' Rows with `present` NA (native chunks) get TRUE or FALSE, or stay NA
+#' where the store cannot say (an HTTP server that refuses HEAD). A missing
+#' chunk becomes absent, so a fetch makes no request for it.
+#' @noRd
+plan_check <- function(store, plan) {
+  todo <- which(is.na(plan$present))
+  if (!length(todo)) return(plan)
+  # S3/GCS objects whose access is known are asked over HTTPS, as fetched
+  rows <- plan_cloud_to_http(plan[todo, , drop = FALSE], store)
+  tr <- rows$transport
+  path <- rows$path
+  found <- rep(NA, length(todo))
+  w <- tr == "local"
+  found[w] <- file.exists(path[w]) & !dir.exists(path[w])
+  w <- tr == "http"
+  if (any(w)) {
+    found[w] <- http_exists(path[w], getOption("zaro.max_con", 8L),
+                            opts = attr(rows, "curl_opts")[w])
+  }
+  w <- tr %in% c("store", "vsi")
+  if (any(w)) found[w] <- store_has(store, rows$key[w])
+  plan$present[todo] <- found
+  gone <- todo[!is.na(found) & !found]
+  plan$transport[gone] <- "absent"
+  plan$path[gone] <- NA_character_
+  plan$offset[gone] <- NA_real_
+  plan$size[gone] <- NA_real_
+  plan
+}
+
+#' Which keys a store has: one listing per chunk directory for an Arrow
+#' (S3, GCS) store, the store's own test key by key otherwise (NA where it
+#' has none)
+#' @noRd
+store_has <- function(store, keys) {
+  if (!S7::S7_inherits(store, ArrowStore)) {
+    return(vapply(keys, function(k) {
+      tryCatch(isTRUE(store_exists(store, k)), error = function(e) NA)
+    }, logical(1), USE.NAMES = FALSE))
+  }
+  root <- sub("/+$", "", store@root)
+  dirs <- dirname(keys)
+  have <- unlist(lapply(unique(dirs), function(d) {
+    base <- if (d == ".") root else paste0(root, "/", d)
+    sel <- arrow::FileSelector$create(base, allow_not_found = TRUE)
+    vapply(store@fs$GetFileInfo(sel), function(i) i$path, character(1))
+  }))
+  paste0(root, "/", keys) %in% have
 }
 
 
@@ -275,6 +349,10 @@ print.zaro_plan <- function(x, ...) {
       cat("  hosts:     ", paste(s$hosts, collapse = ", "), "\n", sep = "")
     }
   }
+  if (s$unchecked) {
+    cat(sprintf("  unchecked: %d chunk(s) not known to exist (check = TRUE)\n",
+                s$unchecked))
+  }
   show <- utils::head(as.data.frame(x)[c("key", "transport", "offset",
                                          "size", "path")], 6L)
   long <- !is.na(show$path) & nchar(show$path) > 36L
@@ -296,6 +374,7 @@ plan_summary <- function(plan) {
                  sub("^[a-z0-9+]+://([^/]+).*$", "\\1", url), NA_character_)
   list(chunks = nrow(plan), requests = sum(fetch),
        bytes = sum(len, na.rm = TRUE), unknown = sum(is.na(len)),
+       unchecked = sum(is.na(plan$present %||% logical())),
        transport = table(factor(plan$transport,
                                 levels = unique(plan$transport))),
        hosts = sort(unique(stats::na.omit(host))))

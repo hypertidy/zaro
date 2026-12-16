@@ -184,6 +184,41 @@ http_fetch <- function(url, offset, length, max_con = 8L, merge_gap = 0,
 }
 
 
+#' Do these URLs exist? HEAD requests through the shared curl pool
+#'
+#' TRUE for a 2xx, FALSE for not found (404, 410, and 403 unless signed, as
+#' http_fetch()), NA when the server cannot say (HEAD refused, other
+#' errors, no response). `opts` as for http_fetch() (S3 signing).
+#' @noRd
+http_exists <- function(url, max_con = 8L, opts = NULL) {
+  clean <- FALSE
+  on.exit(if (!clean) http_pool_reset(), add = TRUE)
+  pool <- http_pool(max_con)
+  out <- rep(NA, length(url))
+  for (i in seq_along(url)) {
+    local({
+      j <- i
+      h <- curl::new_handle(nobody = TRUE)
+      o <- if (!is.null(opts)) opts[[j]]
+      hdrs <- o$headers
+      o$headers <- NULL
+      if (length(o)) curl::handle_setopt(h, .list = o)
+      if (length(hdrs)) curl::handle_setheaders(h, .list = as.list(hdrs))
+      gone <- if (length(o)) c(404L, 410L) else c(403L, 404L, 410L)
+      curl::curl_fetch_multi(url[j], handle = h, pool = pool,
+        done = function(r) {
+          s <- r$status_code
+          out[j] <<- if (s >= 200L && s < 300L) TRUE else if (s %in% gone) FALSE else NA
+        },
+        fail = function(msg) invisible())
+    })
+  }
+  curl::multi_run(pool = pool)
+  clean <- TRUE
+  out
+}
+
+
 #' The curl pool HTTP fetches share
 #'
 #' One pool for the session, so that connections (and their TLS sessions)

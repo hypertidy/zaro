@@ -18,9 +18,14 @@
 #                inline  the bytes are in the table (`data` column)
 #                absent  no such chunk: reads as fill_value
 #   data       list column of raw vectors (NULL unless transport "inline")
+#   known      TRUE when the store knows whether the key exists (a
+#              reference, manifest or shard index says); FALSE for a native
+#              chunk, a whole object that may never have been written (it
+#              reads as fill) and is not known to exist until asked for
 #
 # Column names follow the byterefs view (https://github.com/byterefs/spec):
-# path, offset, size, data. zaro_plan() adds present and dim_0..dim_{n-1}.
+# path, offset, size, data. zaro_plan() adds present (from transport and
+# known: NA for a chunk not known to exist) and dim_0..dim_{n-1}.
 #
 # Native, virtual and (later) sharded stores all reduce to this, so one
 # fetcher and one decoder serve every backend.
@@ -29,7 +34,7 @@
 #' Build a refs table
 #' @noRd
 refs_frame <- function(keys, path = NA_character_, offset = NA_real_,
-                       size = NA_real_, transport = "store") {
+                       size = NA_real_, transport = "store", known = TRUE) {
   n <- length(keys)
   out <- data.frame(key = as.character(keys),
                     path = rep_len(as.character(path), n),
@@ -38,6 +43,7 @@ refs_frame <- function(keys, path = NA_character_, offset = NA_real_,
                     transport = rep_len(as.character(transport), n),
                     stringsAsFactors = FALSE)
   out$data <- vector("list", n)
+  out$known <- rep_len(as.logical(known), n)
   out
 }
 
