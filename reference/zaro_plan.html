@@ -23,7 +23,7 @@ store)."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">zaro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9052</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.1.9053</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -80,6 +80,7 @@ store).</p>
 <span>  count <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  meta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  chunks <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  check <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="fu">zaro_verbose</span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -111,6 +112,12 @@ axis. Default the whole array.</p></dd>
 row per chunk, Zarr dimension order), instead of <code>start</code>/<code>count</code>.</p></dd>
 
 
+<dt id="arg-check">check<a class="anchor" aria-label="anchor" href="#arg-check"></a></dt>
+<dd><p>logical. Find out which chunks of a native store exist (see
+Details); otherwise their <code>present</code> is <code>NA</code>. Default <code>FALSE</code>: planning
+a native store makes no request.</p></dd>
+
+
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
 <dd><p>logical. Emit diagnostic messages. Default
 <code>getOption("zaro.verbose", TRUE)</code>.</p></dd>
@@ -121,8 +128,9 @@ row per chunk, Zarr dimension order), instead of <code>start</code>/<code>count<
     <p>A <code>zaro_plan</code> data frame, one row per chunk, in the shape of a
 byterefs view (<a href="https://github.com/byterefs/spec" class="external-link">https://github.com/byterefs/spec</a>):
 <code>dim_0</code>, ..., <code>dim_{n-1}</code> (the chunk's 0-based grid index, Zarr
-dimension order), <code>present</code> (<code>FALSE</code> for an absent chunk, read as
-<code>fill_value</code>), <code>path</code> (where the bytes are), <code>offset</code>, <code>size</code> (<code>NA</code> for
+dimension order), <code>present</code> (<code>TRUE</code> for a chunk the store has, <code>FALSE</code>
+for an absent chunk, read as <code>fill_value</code>, <code>NA</code> for a native chunk not
+checked), <code>path</code> (where the bytes are), <code>offset</code>, <code>size</code> (<code>NA</code> for
 a whole object of unknown size), <code>data</code> (list of raw, for inline
 chunks), then zaro's own columns: <code>key</code> (the Zarr key) and <code>transport</code>
 (<code>"store"</code>, <code>"http"</code>, <code>"s3"</code>, <code>"gs"</code>, <code>"vsi"</code>, <code>"local"</code>, <code>"inline"</code> or
@@ -131,7 +139,17 @@ path in the store) and <code>meta</code> record what was planned.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>The result is a data frame you can inspect, filter, save or hand to
+    <p>A virtual store, an Icechunk manifest or a shard index says which chunks
+exist. A native unsharded store does not: a chunk is a whole object that
+may never have been written (it reads as <code>fill_value</code>), so its <code>present</code>
+is <code>NA</code> until it is asked for. <code>check = TRUE</code> asks: a file test for a
+local store, a HEAD request per chunk over HTTP(S) (through the same
+connection pool as <code><a href="zaro_fetch.html">zaro_fetch()</a></code>, so S3 and GCS too when their access
+is known, as for fetching), a listing of each chunk directory for S3 or
+GCS with other credentials (through Arrow), and the store's own test
+otherwise. A chunk found missing becomes absent, so fetching the plan
+makes no request for it.</p>
+<p>The result is a data frame you can inspect, filter, save or hand to
 another tool. Printing it summarises the cost: requests, known bytes and
 hosts.</p>
     </div>
@@ -151,11 +169,26 @@ hosts.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;zaro_plan&gt; 'temp': 4 chunk(s), 4 request(s)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   transport: local 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   bytes:     4 whole object(s) of unknown size</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   unchecked: 4 chunk(s) not known to exist (check = TRUE)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           key transport offset size                                 path</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  temp/c/0/0/0     local      0   NA ...extdata/example.zarr/temp/c/0/0/0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  temp/c/0/1/0     local      0   NA ...extdata/example.zarr/temp/c/0/1/0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  temp/c/0/0/1     local      0   NA ...extdata/example.zarr/temp/c/0/0/1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  temp/c/0/1/1     local      0   NA ...extdata/example.zarr/temp/c/0/1/1</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">present</span>, useNA <span class="op">=</span> <span class="st">"ifany"</span><span class="op">)</span>    <span class="co"># not known to exist until asked</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;NA&gt; </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    4 </span>
+<span class="r-in"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu">zaro_plan</span><span class="op">(</span><span class="va">store</span>, <span class="st">"temp"</span>, check <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> [zaro] found temp/zarr.json (Zarr V3)</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> [zaro]   dtype: float32 | shape: [3, 8, 16] | chunks: [1, 4, 8]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> [zaro]   codecs: bytes -&gt; gzip</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> [zaro]   dimensions: time, lat, lon</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> [zaro] planned 12 chunk(s) for path 'temp'</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">present</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   12 </span>
 <span class="r-in"><span><span class="co">## a sharded array: byte ranges within each shard</span></span></span>
 <span class="r-in"><span><span class="fu">zaro_plan</span><span class="op">(</span><span class="va">store</span>, <span class="st">"detail/elev"</span>, start <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span>, count <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">4</span>, <span class="fl">8</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> [zaro] found detail/elev/zarr.json (Zarr V3)</span>
