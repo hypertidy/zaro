@@ -1,5 +1,20 @@
 # zaro (development version)
 
+* `zaro_plan()` gives `present = NA`, not `TRUE`, for the chunks of a
+  native unsharded store (#34). Such a chunk is a whole object that may
+  never have been written (it reads as fill), and planning makes no
+  request, so whether it exists is not known. `check = TRUE` finds out: a
+  file test for a local store, a HEAD request per chunk over HTTP(S)
+  (through the fetch connection pool, so S3 and GCS too when their access
+  is known), and otherwise a listing of each chunk directory through Arrow.
+  A chunk found missing is planned as absent, and fetching the plan makes
+  no request for it. On AODN's Himawari SST store, 864 chunks are checked
+  in about 4 s, and 120 of them are unwritten. References, Icechunk
+  manifests and shard indexes already say which chunks exist, and their
+  `present` is unchanged. Code that selects rows with `p[p$present, ]`
+  gets rows of `NA` for a native store: use `which(p$present)`, or
+  `check = TRUE`.
+
 * Kerchunk references whose files have no protocol, written as
   `bucket/key` (kerchunk keeps paths as fsspec gave them, and s3fs and
   gcsfs leave the protocol off), are read (#43, NOAA's CORA water levels).

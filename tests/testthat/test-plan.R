@@ -80,12 +80,81 @@ test_that("zaro_plan() on a native local store: whole objects, no request", {
   ## under the store's root, which is normalized (macOS /var is /private/var,
   ## Windows short names are expanded), so not always the path given
   expect_equal(p$path, file.path(store@root, p$key))
-  ## the skipped chunk is planned (existence is unknown until fetched)
-  ## and fetches as NULL, like store_get()
+  ## the skipped chunk is planned: no chunk is known to exist until asked
+  ## for (#34), and it fetches as NULL, like store_get()
+  expect_true(all(is.na(p$present)))
   for (i in seq_len(nrow(p))) {
     expect_identical(zaro:::fetch_ref(store, p[i, ]), store_get(store, p$key[i]))
   }
   expect_output(print(p), "6 whole object")
+  expect_output(print(p), "unchecked: 6 chunk")
+
+  ## check = TRUE asks: the skipped chunk is absent, the rest present
+  pc <- zaro_plan(store, check = TRUE, verbose = FALSE)
+  gone <- pc$dim_0 == 1L & pc$dim_1 == 1L
+  expect_equal(pc$present, !gone)
+  expect_equal(pc$transport[gone], "absent")
+  expect_true(is.na(pc$path[gone]))
+  expect_equal(pc[!gone, c("path", "offset", "size")],
+               p[!gone, c("path", "offset", "size")])
+  expect_equal(zaro:::plan_summary(pc)$requests, 5L)
+  expect_no_match(paste(capture.output(print(pc)), collapse = "\n"), "unchecked")
+  expect_equal(zaro_fetch(store, pc, verbose = FALSE),
+               zaro_fetch(store, p, verbose = FALSE), ignore_attr = "stats")
+})
+
+test_that("a reference store knows which chunks exist", {
+  ## present or absent, never unchecked, check or not
+  k <- make_kerchunk()
+  store <- zaro(paste0("reference+json://", k$json), verbose = FALSE)
+  p <- zaro_plan(store, "v", verbose = FALSE)
+  expect_equal(p$present, c(TRUE, TRUE, TRUE, FALSE))
+  expect_equal(zaro_plan(store, "v", check = TRUE, verbose = FALSE), p)
+})
+
+test_that("check = TRUE over HTTP: HEAD requests, NA where HEAD is refused", {
+  root <- tempfile("plan-http")
+  dir.create(root)
+  x <- array(seq_len(20) / 2, c(5L, 4L))
+  for (a in c("a.zarr", "nohead.zarr")) {
+    write_test_zarr(file.path(root, a), x, chunk = c(2L, 3L), skip = list(c(1L, 1L)))
+  }
+  srv <- local_range_server(root)
+  on.exit(srv$stop(), add = TRUE)
+
+  store <- zaro(paste0(srv$url, "/a.zarr"), verbose = FALSE)
+  m <- zaro_meta(store, verbose = FALSE)
+  n0 <- srv$stats()$requests
+  p <- zaro_plan(store, meta = m, verbose = FALSE)
+  n1 <- srv$stats()$requests
+  expect_equal(n1 - n0, 0L)                            # no request
+  expect_true(all(is.na(p$present)))
+  pc <- zaro_plan(store, meta = m, check = TRUE, verbose = FALSE)
+  expect_equal(srv$stats()$requests - n1, 6L)          # a HEAD per chunk
+  gone <- pc$dim_0 == 1L & pc$dim_1 == 1L
+  expect_equal(pc$present, !gone)
+  expect_equal(pc$transport, ifelse(gone, "absent", "http"))
+  got <- zaro_fetch(store, pc, verbose = FALSE)
+  expect_equal(attr(got, "stats")$requests, 5L)
+  expect_null(got[[which(gone)]])
+
+  ## a server that refuses HEAD leaves them unchecked
+  s2 <- zaro(paste0(srv$url, "/nohead.zarr"), verbose = FALSE)
+  expect_true(all(is.na(zaro_plan(s2, check = TRUE, verbose = FALSE)$present)))
+})
+
+test_that("check = TRUE on an Arrow store lists each chunk directory", {
+  skip_if_not_installed("arrow")
+  x <- array(seq_len(20) / 2, c(5L, 4L))
+  path <- file.path(tempdir(), "plan-arrow")
+  unlink(path, recursive = TRUE)
+  write_test_zarr(path, x, chunk = c(2L, 3L), skip = list(c(1L, 1L)))
+  root <- normalizePath(path, winslash = "/")
+  store <- zaro:::ArrowStore(root = root, fs = arrow::LocalFileSystem$create())
+  keys <- c("0.0", "1.1", "1.2", "9.9")
+  expect_equal(zaro:::store_has(store, keys), c(TRUE, FALSE, TRUE, FALSE))
+  ## a directory that is not there holds none of them
+  expect_equal(zaro:::store_has(store, c("nope/0.0", "0.1")), c(FALSE, TRUE))
 })
 
 test_that("zaro_plan() accepts a zaro_dataset", {

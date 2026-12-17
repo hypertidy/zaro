@@ -47,6 +47,8 @@ test_that("sharded V3 (index at end, crc32c): read, lazy array, plan", {
   ## absent: the empty inner chunk (1, 0), and the inner chunks of the
   ## missing shard (1, 1) that exist in the 3 x 4 inner grid: (2, 2), (2, 3)
   expect_equal(sum(p$transport == "absent"), 3L)
+  ## the shard indexes say which exist: none is unchecked (#34)
+  expect_equal(p$present, p$transport != "absent")
 })
 
 test_that("sharded V3 (index at start, no crc), 3D, edge padding", {

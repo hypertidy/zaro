@@ -43,6 +43,11 @@ test_that("chunks come from the manifest: inline, store, absent", {
                            "zarr.json"))
   expect_equal(r$transport, c("inline", "store", "absent", "store"))
   expect_length(r$data[[1L]], 48L)
+  # the manifest says which chunks exist: none is unchecked (#34)
+  for (a in c("from_bin", "small")) {
+    p <- zaro_plan(store, a, verbose = FALSE)
+    expect_equal(p$present, p$transport != "absent")
+  }
 })
 
 test_that("ic_boxes() splits scattered chunks, keeps compact ones whole", {
